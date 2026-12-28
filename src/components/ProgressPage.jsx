@@ -14,13 +14,14 @@ function percentage(done, total) {
   return total > 0 ? done / total * 100 : 0
 }
 
-function Progress({ label, done, total }) {
+function Progress({ label, done, total, branch = false }) {
   const pct = percentage(done, total)
   const text = pct > 0 && pct < 0.1 ? '0.1%未満' : `${Math.round(pct * 10) / 10}%`
   return (
     <span className="tracker-progress">
       <span className="tracker-progress-copy">
-        <span>{label}</span>
+        <span>{branch ? null : label}</span>
+        <span className="reading-remaining">{total > 0 && done === total ? '読了済み' : `残り ${(total - done).toLocaleString()} 件`}</span>
         <span><strong>{done.toLocaleString()}</strong> / {total.toLocaleString()} 件 <span className="tracker-muted">（{text}）</span></span>
       </span>
       <progress aria-label={`${label}の読了進捗`} max={total || 1} value={done} />
@@ -34,7 +35,9 @@ export default function ProgressPage({ totalChecked, grandTotal, countChecked, o
       <div className="tracker-page-heading">
         <h1 data-view-heading tabIndex={-1}>読了の進捗</h1>
       </div>
-      <Progress label="全体" done={totalChecked} total={grandTotal} />
+      <div className="reading-total">
+        <Progress label="全体" done={totalChecked} total={grandTotal} />
+      </div>
       <p className="tracker-muted tracker-progress-note">支部を開くと、シリーズごとの進捗を確認できます。</p>
       <div className="tracker-branch-progress">
         {BRANCHES.map(branch => {
@@ -43,7 +46,7 @@ export default function ProgressPage({ totalChecked, grandTotal, countChecked, o
             <details className="tracker-progress-branch" key={branch.code}>
               <summary>
                 <span className="tracker-branch-name"><strong>{branch.code}</strong> {branch.nativeName}</span>
-                <Progress label={branch.code} done={countChecked(ids)} total={ids.length} />
+                <Progress branch label={branch.code} done={countChecked(ids)} total={ids.length} />
               </summary>
               <ul className="tracker-progress-series-list">
                 {branch.series.filter(series => series.type !== 'separator').map(series => {

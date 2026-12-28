@@ -143,9 +143,8 @@ export default function SearchPage({ onNavigate, isChecked, isFavorite, toggle, 
     const shouldMoveFocus = favorite ? state.favoritesOnly : state.readFilter !== 'all'
     const position = visibleResults.findIndex(item => item.id === record.id)
     const neighborId = visibleResults[position + 1]?.id ?? visibleResults[position - 1]?.id
-    if (favorite) toggleFavorite(record.id)
-    else toggle(record.id)
-    if (!shouldMoveFocus) return
+    const value = favorite ? toggleFavorite(record.id) : toggle(record.id)
+    if (value === undefined || !shouldMoveFocus) return
     requestAnimationFrame(() => {
       const nextRow = neighborId ? document.getElementById(`explorer-${neighborId}`) : null
       const nextControl = nextRow?.querySelector(favorite ? '.checklist-favorite' : 'input[type="checkbox"]')

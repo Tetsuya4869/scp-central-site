@@ -242,3 +242,28 @@ li.checklist-row { grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .explorer-saved-searches { padding: 0 8px; }
 }
 .reading-undo > span { min-width: 0; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* Keep counts legible while leaving the first articles within reach. */
+.reading-total { padding: 16px; background: var(--bg-1); border: 1px solid var(--border-light); border-radius: 8px; }
+.reading-total strong { font-size: 20px; }
+.reading-total progress { height: 10px; }
+.tracker-progress-copy { align-items: baseline; }
+.tracker-progress-copy > span:first-child { margin-right: auto; }
+.reading-remaining { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.tracker-progress-copy strong { color: var(--green-text); }
+.tracker-progress-branch > summary { grid-template-columns: 2fr 3fr; }
+.tracker-more-panel { max-height: calc(100dvh - 64px); overflow-y: auto; }
+.tracker-app:has(.reading-undo) + .toast-container { bottom: 132px; }
+@media (max-width: 700px) {
+  .tracker-progress-branch > summary { grid-template-columns: minmax(0, 1fr); }
+  .tracker-progress-branch > summary .tracker-progress-copy { justify-content: space-between; }
+  .tracker-series-progress { display: flex; justify-content: space-between; }
+  .tracker-series-progress progress { flex-basis: 100%; }
+  .tracker-browse { padding: 10px 0; }
+  .tracker-search-label input, .tracker-browse select, .explorer-field input { font-size: 16px; }
+  .tracker-search-label input::placeholder { font-size: 12px; }
+  .tracker-nav > button, .tracker-more > summary { padding-inline: clamp(3px, 1.5vw, 8px); }
+  .tracker-nav { flex-wrap: wrap; }
+  .reading-total { padding: 12px; }
+  .reading-total .tracker-progress-copy > span:last-child { flex-basis: 100%; }
+}

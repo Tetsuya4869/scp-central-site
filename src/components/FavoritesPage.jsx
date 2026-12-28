@@ -17,6 +17,7 @@ export default function FavoritesPage({ favorites, toggleFavorite, isChecked, to
       || a.designation.localeCompare(b.designation, 'ja', { numeric: true })),
   [favorites, dataReady])
 
+  const unread = allItems.filter(article => !isChecked(article.id)).length
   const items = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     return allItems.filter(article => {
@@ -29,7 +30,7 @@ export default function FavoritesPage({ favorites, toggleFavorite, isChecked, to
   function removeFavorite(article) {
     const index = items.findIndex(item => item.id === article.id)
     const focusId = items[index + 1]?.id ?? items[index - 1]?.id
-    toggleFavorite(article.id)
+    if (toggleFavorite(article.id) !== false) return
     setStatus(`${article.designation}をお気に入りから解除しました。`)
     requestAnimationFrame(() => {
       const row = [...document.querySelectorAll('[data-favorite-id]')]
@@ -43,7 +44,7 @@ export default function FavoritesPage({ favorites, toggleFavorite, isChecked, to
     <section className="tracker-page">
       <div className="tracker-page-heading">
         <h1 data-view-heading tabIndex={-1}>お気に入り</h1>
-        <span className="tracker-muted">{allItems.length.toLocaleString()} 件</span>
+        <span className="tracker-muted">{allItems.length.toLocaleString()} 件中、未読 {unread.toLocaleString()} 件</span>
       </div>
       <div className="tracker-filters">
         <div className="tracker-filter-tabs" role="group" aria-label="お気に入りの読了状態">
