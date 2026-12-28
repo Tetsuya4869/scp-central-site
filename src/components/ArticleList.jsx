@@ -119,6 +119,7 @@ export default function ArticleList({
 
       <div className="tracker-series-progress">
         <span>この一覧の読了 <strong>{readCount.toLocaleString()}</strong> / {total.toLocaleString()} 件 <strong>{percentText}</strong></span>
+        <span className="reading-remaining">{total > 0 && readCount === total ? '読了済み' : `残り ${(total - readCount).toLocaleString()} 件`}</span>
         <progress max={total || 1} value={readCount} aria-label={`${series.label}の読了進捗`} />
       </div>
 

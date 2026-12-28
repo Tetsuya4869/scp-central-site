@@ -4,10 +4,8 @@ import { retryDataLoad, useDataStatus } from './data/dataStore.js'
 import { parseHash, buildHash } from './utils/routing.js'
 import { CATALOG_IDS, CATALOG_SIZE, isCatalogArticle, getCatalogEntry } from './utils/catalog.js'
 import { exportData, importData } from './utils/dataBackup.js'
-import { useChecklist } from './hooks/useChecklist.js'
-import { useFavorites } from './hooks/useFavorites.js'
+import { useReadingRecords } from './hooks/useReadingRecords.js'
 import { useMemos } from './hooks/useMemos.js'
-import { useReadDates } from './hooks/useReadDates.js'
 import { useQueue } from './hooks/useQueue.js'
 import ArticleList from './components/ArticleList.jsx'
 import FavoritesPage from './components/FavoritesPage.jsx'
@@ -22,7 +20,7 @@ import DemoBoundary from './components/DemoBoundary.jsx'
 import { ArticleLinksProvider } from './components/ArticleLink.jsx'
 import { useReadingPosition } from './hooks/useReadingPosition.js'
 import { getResumeEntry } from './utils/readingPosition.js'
-import { lookupArticle, loadReadDates } from './utils/lookupArticle.js'
+import { lookupArticle } from './utils/lookupArticle.js'
 
 const InteractionDemoPage = lazy(() => import('./components/InteractionDemoPage.jsx'))
 
@@ -45,13 +43,6 @@ function initialSelection() {
   }
 }
 
-function storedFlag(key, id, fallback) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(saved) ? saved.includes(id) : fallback
-  } catch { return fallback }
-}
-
 function seriesLabel(series) {
   return series.type === 'custom'
     ? series.label
@@ -63,15 +54,12 @@ export default function App() {
 }
 
 function ChecklistApp() {
-  const { checked, toggle, setChecked, isChecked } = useChecklist()
-  const { favorites, toggleFavorite: toggleFavoriteStored, setFavorite, isFavorite } = useFavorites()
+  const { checked, favorites, isChecked, isFavorite, getReadDate, commit, lastChange, setLastChange } = useReadingRecords()
   const { getMemo, setMemo, memos } = useMemos()
-  const { setReadDate, clearReadDate, getReadDate } = useReadDates()
   const { queue, removeFromQueue, moveUp, moveDown } = useQueue()
   const dataStatus = useDataStatus()
   const { position, recordArticle } = useReadingPosition()
   const toast = useToast()
-  const [lastChange, setLastChange] = useState(null)
   const [resumeVersion, setResumeVersion] = useState(0)
   const [selected, setSelected] = useState(initialSelection)
   const [lastList, setLastList] = useState(() => {
@@ -98,6 +86,19 @@ function ChecklistApp() {
     }
     window.addEventListener('storage', syncTheme)
     return () => window.removeEventListener('storage', syncTheme)
+  }, [])
+
+  useEffect(() => {
+    const closeOutside = event => {
+      const menu = moreRef.current
+      if (menu?.open && !menu.contains(event.target)) menu.open = false
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('focusin', closeOutside)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('focusin', closeOutside)
+    }
   }, [])
 
   const handleSelect = useCallback(selection => {
@@ -133,30 +134,24 @@ function ChecklistApp() {
     })
   }
 
-  const toggleRead = useCallback(id => {
-    if (!isCatalogArticle(id)) return
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const previousDate = loadReadDates().get(id) ?? null
-    const nextValue = toggle(id)
-    if (typeof nextValue !== 'boolean') return
-    const nextDate = nextValue ? Date.now() : null
-    if (nextValue) {
-      setReadDate(id, nextDate)
-      recordArticle(id)
-    } else clearReadDate(id)
-    setLastChange({ type: 'read', id, previousValue: !nextValue, nextValue, previousDate, nextDate })
+  const toggleRecord = useCallback((type, id) => {
+    const trigger = document.activeElement
+    let value
+    try {
+      value = commit(type, id)
+    } catch {
+      toast.error('保存できませんでした。ブラウザの空き容量や保存設定を確認してください。')
+      return
+    }
+    if (type === 'read' && value) recordArticle(id)
     focusAfterRemovedRow(trigger)
-    return nextValue
-  }, [toggle, setReadDate, clearReadDate, recordArticle])
+    return value
+  }, [commit, recordArticle, toast])
 
-  const toggleFavorite = useCallback(id => {
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const nextValue = toggleFavoriteStored(id)
-    if (typeof nextValue !== 'boolean') return
-    setLastChange({ type: 'favorite', id, previousValue: !nextValue, nextValue })
-    focusAfterRemovedRow(trigger)
-    return nextValue
-  }, [toggleFavoriteStored])
+  const toggleRead = useCallback(id => {
+    if (isCatalogArticle(id)) return toggleRecord('read', id)
+  }, [toggleRecord])
+  const toggleFavorite = useCallback(id => toggleRecord('favorite', id), [toggleRecord])
 
   const focusChangedArticle = change => {
     requestAnimationFrame(() => {
@@ -172,22 +167,14 @@ function ChecklistApp() {
   function undoChange() {
     if (!lastChange) return
     const change = lastChange
-    const key = change.type === 'read' ? 'scp-checklist-v1' : 'scp-favorites-v1'
-    const current = storedFlag(key, change.id, change.type === 'read' ? isChecked(change.id) : isFavorite(change.id))
-    const currentDate = loadReadDates().get(change.id) ?? null
-    if (current !== change.nextValue || (change.type === 'read' && currentDate !== change.nextDate)) {
-      setLastChange(null)
-      toast.info('別のタブで記録が更新されたため、直前の変更は元に戻しませんでした。')
+    try {
+      if (commit(change.type, change.id, change) === undefined) {
+        toast.info('別のタブで記録が更新されたため、直前の変更は元に戻しませんでした。')
+      }
       focusChangedArticle(change)
-      return
+    } catch {
+      toast.error('元に戻せませんでした。空き容量や保存設定を確認して再試行してください。')
     }
-    if (change.type === 'read') {
-      setChecked(change.id, change.previousValue)
-      if (change.previousDate != null) setReadDate(change.id, change.previousDate)
-      else clearReadDate(change.id)
-    } else setFavorite(change.id, change.previousValue)
-    setLastChange(null)
-    focusChangedArticle(change)
   }
 
   const handleArticleOpen = useCallback(article => {
@@ -208,7 +195,7 @@ function ChecklistApp() {
   const countChecked = useCallback(ids => [...new Set(ids)].reduce(
     (count, id) => count + (CATALOG_IDS.has(id) && checked.has(id) ? 1 : 0), 0,
   ), [checked])
-  const totalChecked = useMemo(() => countChecked(CATALOG_IDS), [countChecked])
+  const totalChecked = useMemo(() => [...checked].filter(id => CATALOG_IDS.has(id)).length, [checked])
   const pct = CATALOG_SIZE ? totalChecked / CATALOG_SIZE * 100 : 0
   const progressText = pct > 0 && pct < 0.1 ? '0.1%未満' : `${Math.round(pct * 10) / 10}%`
   const currentBranch = BRANCHES.find(branch => branch.code === selected.branchCode)
@@ -273,7 +260,7 @@ function ChecklistApp() {
           </button>
         </div>
       </header>
-      {selected.view !== 'demo' && <div className="tracker-overall" aria-label={`全体の読了 ${totalChecked} / ${CATALOG_SIZE}件、${progressText}`}>
+      {selected.view !== 'demo' && selected.view !== 'stats' && <div className="tracker-overall" aria-label={`全体の読了 ${totalChecked} / ${CATALOG_SIZE}件、${progressText}`}>
         <span>全体の読了</span>
         <strong>{totalChecked.toLocaleString()} <small>/ {CATALOG_SIZE.toLocaleString()} 件</small></strong>
         <progress max={CATALOG_SIZE} value={totalChecked} aria-label="全体の読了進捗" />
